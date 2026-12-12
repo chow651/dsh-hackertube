@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/dsh-hackertube.svg?style=flat-square&color=cb3837)](https://www.npmjs.com/package/dsh-hackertube)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg?style=flat-square)](https://nodejs.org)
-[![DeepSeek Harness](https://img.shields.io/badge/DSH-Plugin-blueviolet.svg?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-blueviolet.svg?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
 [![Runtime Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-success.svg?style=flat-square)](package.json)
 
 [简体中文](README.md) | [English](README.en.md)
@@ -40,7 +40,7 @@
 
 ## 🚀 快速开始
 
-> **前提条件**：已安装并运行 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。
+> **前提条件**：已安装并运行 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) **0.3.0-rc.1 或更高版本**（本插件的最低支持版本，见 `package.json` 的 `engines.dsh`；DSH 0.3 本身要求 Node.js ^24.22.3 或 >=26.13.1）。0.2.x 版本不再支持，如需在旧版上使用请停留在插件 0.4.1。
 
 ### 方式一：让 Agent 一句话自动安装（推荐）
 

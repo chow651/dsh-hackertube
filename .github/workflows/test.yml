@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        # DSH 0.3 的宿主运行要求 Node ^24.22.3 或 >=26.13.1，测试矩阵与宿主下限对齐
+        node: [24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

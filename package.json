@@ -1,6 +1,6 @@
 {
   "name": "dsh-hackertube",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "DeepSeek Harness 插件：在面板里看 Hacker News 二十年推荐的 6454 个技术视频",
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,8 @@
     "url": "https://github.com/chow651/dsh-hackertube/issues"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.1"
   },
   "exports": {
     ".": "./index.js",
@@ -41,15 +42,16 @@
     "locale/*.json",
     "data/*.json",
     "icon.svg",
-    "README.en.md"
+    "README.en.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node test/mirror.mjs && node test/watch-session.mjs && node test/host-smoke.mjs && node test/client-render.mjs client.js",
     "test:mirror-live": "node test/mirror-live.mjs"
   },
   "devDependencies": {
-    "react": "^18.3.1",
-    "react-test-renderer": "^18.3.1"
+    "react": "^19.3.1",
+    "react-test-renderer": "^19.3.1"
   },
   "dsh": {
     "bundle": {

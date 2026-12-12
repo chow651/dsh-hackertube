@@ -1,10 +1,13 @@
 /**
- * Client 半渲染测试：用真实 React 18 跑组件，验证注册、数据流、筛选、播放页。
+ * Client 半渲染测试：用真实 React 19 跑组件，验证注册、数据流、筛选、播放页。
  * 依赖 mock 的 fetch / document / IntersectionObserver。
  */
 import fs from 'node:fs'
 import React from 'react'
 import { act, create } from 'react-test-renderer'
+
+/* React 19 的 act() 要求先声明测试环境，否则异步更新不会被刷新，断言会拿到旧树 */
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const CLIENT = process.argv[2]
 if (!CLIENT) {
@@ -530,6 +533,10 @@ await act(async () => {
   targetChip.props.onClick()
   await new Promise((r) => setTimeout(r, 300))
 })
+/* React 19 的 act 在回调结束时才提交，防抖定时器要到下一轮 act 里才触发 */
+await act(async () => {
+  await new Promise((r) => setTimeout(r, 300))
+})
 const afterFilter = text()
 check('area filter keeps only karpathy', afterFilter.includes('Intro to large language models') && !afterFilter.includes('Vectors, the first chapter'), afterFilter.slice(0, 100))
 check('filtered count updates', /1 (个视频|video)/.test(afterFilter), '')
@@ -547,11 +554,17 @@ await act(async () => {
   input.props.onChange({ target: { value: 'karpathy' } })
   await new Promise((r) => setTimeout(r, 300))
 })
+await act(async () => {
+  await new Promise((r) => setTimeout(r, 300))
+})
 const afterSearch = text()
 check('search narrows by channel', /1 (个视频|video)/.test(afterSearch) && afterSearch.includes('Intro to large language models'), afterSearch.slice(0, 100))
 
 await act(async () => {
   input.props.onChange({ target: { value: 'zzzznomatch' } })
+  await new Promise((r) => setTimeout(r, 300))
+})
+await act(async () => {
   await new Promise((r) => setTimeout(r, 300))
 })
 check('empty state', /没有匹配的视频|No matching videos/.test(text()), '')
@@ -778,6 +791,17 @@ console.log('\n--- T02 navigation ---')
     input.props.onChange({ target: { value: 'karpathy' } })
     await new Promise((r) => setTimeout(r, 300))
   })
+  /* 防抖定时器在 act 回调返回后才触发 fetch；React 19 的 act 不再排空回调之后的
+     尾部微任务，筛选结果可能晚几拍才落到树上——轮询等卡片出现，不靠固定时延碰运气 */
+  for (let i = 0; i < 40; i += 1) {
+    const ready = t.root
+      .findAllByType('button')
+      .some((b) => String(b.props.className || '') === 'ht-card')
+    if (ready) break
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+  }
   const scroller = findClass(t, 'ht-scroll')[0]
   scroller.instance.scrollTop = 420
   await openFirstCard(t)
@@ -957,6 +981,9 @@ const selectByFilter = (t, name) =>
     input.props.onChange({ target: { value: 'zzz-no-local-filter' } })
     await wait(300)
   })
+  await act(async () => {
+    await wait(300)
+  })
   const body = treeText(t)
   check(
     'T03 panel does not re-filter host results',
@@ -984,9 +1011,15 @@ const selectByFilter = (t, name) =>
       year.props.onChange({ target: { value: '2019' } })
       await wait(300)
     })
+    await act(async () => {
+      await wait(300)
+    })
     check('T03 year filter sent to host', searchCalls.length > 0 && searchCalls[searchCalls.length - 1].year === '2019', JSON.stringify(searchCalls.slice(-1)))
     await act(async () => {
       type.props.onChange({ target: { value: 'talk' } })
+      await wait(300)
+    })
+    await act(async () => {
       await wait(300)
     })
     check('T03 type filter sent to host', searchCalls[searchCalls.length - 1].type === 'talk', JSON.stringify(searchCalls.slice(-1)))
@@ -994,9 +1027,15 @@ const selectByFilter = (t, name) =>
       level.props.onChange({ target: { value: 'advanced' } })
       await wait(300)
     })
+    await act(async () => {
+      await wait(300)
+    })
     check('T03 level filter sent to host', searchCalls[searchCalls.length - 1].level === 'advanced', JSON.stringify(searchCalls.slice(-1)))
     await act(async () => {
       sort.props.onChange({ target: { value: 'score' } })
+      await wait(300)
+    })
+    await act(async () => {
       await wait(300)
     })
     check('T03 sort sent to host', searchCalls[searchCalls.length - 1].sort === 'score', JSON.stringify(searchCalls.slice(-1)))
@@ -1151,6 +1190,9 @@ function subtitleDone(status, answer, extra = {}) {
   const input = t.root.findAllByType('input')[0]
   await act(async () => {
     input.props.onChange({ target: { value: '编译器优化' } })
+    await wait(300)
+  })
+  await act(async () => {
     await wait(300)
   })
   const body = treeText(t)
@@ -1616,6 +1658,9 @@ function instanceText(inst) {
   await act(async () => {
     input.props.onChange({ target: { value: 'vectors' } })
     await new Promise((r) => setTimeout(r, 450))
+  })
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 300))
   })
   const titles = gridTitles(t)
   check('T06 search hits the host endpoint', searchCalls.length > 0, JSON.stringify(searchCalls.slice(-1)))

@@ -1719,7 +1719,8 @@ async function streamOnceInner(ctx, route, prompt, opts) {
     provider: route.provider,
     model: route.model,
     messages,
-    ...(opts.maxTokens ? { maxOutputTokens: opts.maxTokens } : {}),
+    /* GenerateOptions 的字段是 maxTokens；旧写法 maxOutputTokens 会被直接忽略 */
+    ...(opts.maxTokens ? { maxTokens: opts.maxTokens } : {}),
   })
   let out = ''
   const seen = new Set()
@@ -1750,7 +1751,9 @@ async function streamOnceInner(ctx, route, prompt, opts) {
       currentBlock = null
       continue
     }
-    if (currentBlock === 'reasoning') continue
+    /* reasoning 与 text 是两种独立的增量类型，不能只靠 block-start 后的状态判断：
+       没有先行 block-start 时 reasoning-delta 也会带着 text 字段进来 */
+    if (chunk.type === 'reasoning-delta' || currentBlock === 'reasoning') continue
     if (typeof chunk.text === 'string') {
       out += chunk.text
       if (opts.onDelta) opts.onDelta(chunk.text)
@@ -3650,7 +3653,9 @@ async function handler(req, res) {
             p = Object.getPrototypeOf(p)
           }
           out.api = Array.from(new Set(api)).slice(0, 30)
-          for (const key of ['get', 'schemas', 'view', 'wireSchemas']) {
+          /* 0.3 的工具注册表用 getAll() 列条目（不再有 get/schemas/view/wireSchemas）；
+             旧键保留在探测顺序末尾，兼容 0.2 的注册表形状 */
+          for (const key of ['getAll', 'get', 'schemas', 'view', 'wireSchemas']) {
             if (typeof tools[key] !== 'function') continue
             try {
               const v = await tools[key]()
@@ -3668,6 +3673,13 @@ async function handler(req, res) {
             } catch {
               /* 换下一个 */
             }
+          }
+          /* 在本注册表里直接按工具名确认注册是否可见（getAll 的作用域口径与此不同） */
+          try {
+            const def = await tools.get?.('hackertube_search')
+            out.registered = def ? def.name || 'hackertube_search' : null
+          } catch {
+            /* get 的签名因版本而异，失败不影响上面的列表结果 */
           }
         }
       } catch (err) {
@@ -3803,85 +3815,69 @@ export function apply(ctx) {
     }
 
     /* 浏览器打开本应用的入口：dsh-app:// 不发 Referer，导致内嵌播放器全部失效；
-       拿到带 launch token 的 HTTP 地址后，整个页面就能落到安全上下文里 */
-    void (async () => {
+       拿到带 launch token 的 HTTP 地址后，整个页面就能落到安全上下文里。
+       DSH 0.3 起 connection 服务不再暴露 authenticatedUrl（那是旧版的直调通道），
+       改走 webserver/entry-url 事件收集：host-authentication-token 在该事件里
+       追加带 token 的入口地址。旧版直调保留为回退，两条通道任一可用即可。 */
+    const resolveAuthUrl = () => {
+      if (state.authUrl) return state.authUrl
+      if (!state.origin) return null
+      const base = state.origin + '/'
       try {
         const conn = ctx?.get?.('connection')
-        let info = { hasConn: !!conn }
-        if (conn) {
-          let proto = conn
-          const keys = []
-          while (proto && proto !== Object.prototype) {
-            keys.push(...Object.getOwnPropertyNames(proto))
-            proto = Object.getPrototypeOf(proto)
-          }
-          info.methods = Array.from(new Set(keys)).slice(0, 40)
-          if (typeof conn.authenticatedUrl === 'function' && state.origin) {
+        if (conn && typeof conn.authenticatedUrl === 'function') {
+          state.authUrl = conn.authenticatedUrl(base)
+          return state.authUrl
+        }
+      } catch {
+        /* 直调通道失败时继续试事件通道 */
+      }
+      try {
+        if (typeof ctx?.emit === 'function') {
+          const entries = []
+          ctx.emit(webServer, 'webserver/entry-url', base, entries)
+          const baseUrl = new URL(base)
+          const hit = entries.find((entry) => {
             try {
-              info.url = conn.authenticatedUrl(state.origin + '/')
-              state.authUrl = info.url
-            } catch (e) {
-              info.urlError = String(e?.message ?? e)
+              const u = new URL(entry.url)
+              return (
+                u.origin === baseUrl.origin &&
+                u.pathname === baseUrl.pathname &&
+                u.searchParams.getAll('token').length === 1 &&
+                Boolean(u.searchParams.get('token'))
+              )
+            } catch {
+              return false
             }
+          })
+          if (hit) {
+            state.authUrl = hit.url
+            return hit.url
           }
         }
-        await writeCache('auth-url.json', info)
+      } catch {
+        /* 事件通道不可用时保持无 authUrl，桌面端“浏览器打开”入口不显示 */
+      }
+      return null
+    }
+    void (async () => {
+      try {
+        resolveAuthUrl()
+        await writeCache('auth-url.json', { url: state.authUrl, origin: state.origin })
 
-        /* connection 可能比 apply 晚就绪，重试补齐 authUrl */
+        /* webServer 可能比 apply 晚就绪，重试补齐 authUrl */
         if (!state.authUrl) {
           for (let i = 0; i < 15 && !state.authUrl; i += 1) {
             await new Promise((r) => setTimeout(r, 1000))
-            try {
-              const c2 = ctx?.get?.('connection')
-              if (c2 && typeof c2.authenticatedUrl === 'function' && state.origin) {
-                state.authUrl = c2.authenticatedUrl(state.origin + '/')
-                await writeCache('auth-url.json', { hasConn: true, url: state.authUrl })
-                break
-              }
-            } catch {
-              /* 继续重试 */
+            if (resolveAuthUrl()) {
+              await writeCache('auth-url.json', { url: state.authUrl, origin: state.origin })
+              break
             }
           }
         }
       } catch (err) {
         await writeCache('auth-url.json', { error: String(err?.message ?? err) })
       }
-    })()
-
-    /* 探针：试一次真实 LLM 调用，确认插件能用当前 profile 的模型 */
-    void (async () => {
-      const out = { steps: [] }
-      try {
-        const llm = ctx.get?.('llm')
-        if (!llm) {
-          await writeCache('llm-call.json', { steps: ['no llm service'] })
-          return
-        }
-        const provider = 'magpie'
-        const model = 'opencode-go/deepseek-v4.1-flash'
-        const stream = llm.stream({
-          provider,
-          model,
-          messages: [
-            { role: 'user', content: [{ type: 'text', text: 'Reply with exactly: OK' }] },
-          ],
-        })
-        let text = ''
-        let raw = null
-        for await (const chunk of stream) {
-          if (raw === null) raw = JSON.stringify(chunk).slice(0, 400)
-          if (typeof chunk === 'string') text += chunk
-          else if (chunk && typeof chunk.text === 'string') text += chunk.text
-          else if (chunk && typeof chunk.delta === 'string') text += chunk.delta
-          else if (chunk && chunk.delta && typeof chunk.delta.text === 'string') text += chunk.delta.text
-          if (text.length > 300) break
-        }
-        out.steps.push('chunk shape: ' + raw)
-        out.steps.push('text: ' + JSON.stringify(text.slice(0, 150)))
-      } catch (err) {
-        out.steps.push('ERR: ' + String(err?.message ?? err).slice(0, 250))
-      }
-      await writeCache('llm-call.json', out)
     })()
     ctx.effect?.(
       () => webServer.register({ kind: 'prefix', path: PREFIX, handler }),
