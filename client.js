@@ -568,7 +568,7 @@ window.__ModuleLoader__.load({
   background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);
   font:14px/1.4 Roboto,"Segoe UI",-apple-system,BlinkMacSystemFont,Arial,sans-serif}
 .ht-head{flex:none;display:flex;align-items:center;gap:12px;padding:14px 24px;border-bottom:1px solid var(--dsw-alias-border-l1)}
-.ht-brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.4px;white-space:nowrap}
+.ht-brand{display:flex;align-items:center;font-weight:700;font-size:17px;letter-spacing:-.4px;white-space:nowrap}
 .ht-brand b{color:#ff6600;font-weight:700}
 .ht-lang{flex:none;height:32px;min-width:52px;padding:0 12px;border-radius:16px;cursor:pointer;  font:inherit;font-size:13px;border:1px solid var(--dsw-alias-border-l1);
   background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
