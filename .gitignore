@@ -23,3 +23,9 @@ docs/agents/
 
 # 临时补丁文件
 .patch-*
+
+# 内部迁移笔记与本地草稿
+MIGRATION.md
+IDEA.md
+TV模式截图/
+TV模式结合方案.md
